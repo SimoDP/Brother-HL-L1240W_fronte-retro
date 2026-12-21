@@ -1,27 +1,97 @@
 "use strict";
 
+// Tutta l'interfaccia dipende da questo oggetto: gli eventi lo cambiano con
+// setState() e render() ridisegna la pagina. Nessun altro punto tocca la UI.
+const state = {
+  screen: "upload",     // login | upload | working | error | result
+  job: null,            // risposta di /api/split
+  step: 1,              // passo mostrato nel risultato: 1 o 2
+  step2Unlocked: false, // diventa true con "Ho stampato il primo giro"
+  error: "",
+  workingName: "",
+};
+
+let config = { reinsert_face: "down", reinsert_top: "printer", max_upload_mb: 100, file_ttl_min: 15 };
+
 const $ = (sel) => document.querySelector(sel);
-const STATES = ["login", "drop", "loading", "error", "result"];
-let config = { reinsert_face: "down", reinsert_top: "printer", even_order: "reverse", max_upload_mb: 100 };
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function show(id) {
-  for (const s of STATES) $("#" + s).hidden = s !== id;
+function setState(patch) {
+  Object.assign(state, patch);
+  render();
 }
 
-// ---------- avvio ----------
+// ---------- render ----------
 
-async function boot() {
-  try {
-    const res = await fetch("/api/config", { credentials: "same-origin" });
-    config = await res.json();
-  } catch { /* restano i valori di default */ }
-  $("#max-mb").textContent = config.max_upload_mb;
-  $("#ttl").textContent = config.file_ttl_min ?? 15;
-  show(config.auth_required && !config.authenticated ? "login" : "drop");
-  if (!$("#login").hidden) $("#password").focus();
+function render() {
+  for (const el of $$("[data-screen]")) el.hidden = el.dataset.screen !== state.screen;
+
+  $("#error-text").textContent = state.error;
+  $("#working-name").textContent = state.workingName;
+
+  const job = state.job;
+  if (state.screen === "result" && job) {
+    $("#sum-name").textContent = job.name;
+    $("#sum-pages").textContent = `${job.pages} ${job.pages === 1 ? "pagina" : "pagine"} (${job.pages % 2 ? "dispari" : "pari"})`;
+    $("#sum-sheets").textContent = `${job.sheets} ${job.sheets === 1 ? "foglio" : "fogli"} da usare`;
+    $("#sum-blank").hidden = !job.blank_added;
+
+    setLink($("#download-1"), job.files.front);
+    $("#download-1-name").textContent = job.files.front.filename;
+    if (job.files.back) {
+      setLink($("#download-2"), job.files.back);
+      $("#download-2-name").textContent = job.files.back.filename;
+    }
+
+    const single = job.single_page;
+    $("#stepper").hidden = single;
+    $("#to-step-2").hidden = single;
+    $("#single-note").hidden = !single;
+
+    const step = single ? 1 : state.step;
+    for (const el of $$("[data-step]")) el.hidden = Number(el.dataset.step) !== step;
+    for (const tab of $$("[data-step-tab]")) {
+      const n = Number(tab.dataset.stepTab);
+      tab.disabled = n === 2 && !state.step2Unlocked;
+      tab.classList.toggle("is-done", n === 1 && state.step2Unlocked && step !== 1);
+      if (n === step) tab.setAttribute("aria-current", "step");
+      else tab.removeAttribute("aria-current");
+    }
+  }
+
+  const animVisible = state.screen === "result" && job && !job.single_page && state.step === 2;
+  if (animVisible) anim.start({ blank: job.blank_added });
+  else anim.stop();
 }
 
-$("#login").addEventListener("submit", async (e) => {
+function setLink(a, file) {
+  a.href = file.url;
+  a.download = file.filename;
+}
+
+// ---------- eventi ----------
+
+document.addEventListener("click", (e) => {
+  const go = e.target.closest("[data-go]");
+  if (go) setState({ screen: go.dataset.go, job: null, step: 1, step2Unlocked: false });
+
+  const tab = e.target.closest("[data-step-tab]");
+  if (tab && !tab.disabled) setState({ step: Number(tab.dataset.stepTab) });
+
+  const back = e.target.closest("[data-step-go]");
+  if (back) setState({ step: Number(back.dataset.stepGo) });
+
+  const ctl = e.target.closest("[data-anim]");
+  if (ctl) anim.control(ctl.dataset.anim);
+});
+
+$("#to-step-2").addEventListener("click", () => {
+  setState({ step: 2, step2Unlocked: true });
+  $("#stepper").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+});
+
+$("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("#login-error");
   err.hidden = true;
@@ -30,233 +100,141 @@ $("#login").addEventListener("submit", async (e) => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ password: $("#password").value }),
   });
-  if (res.ok) { config.authenticated = true; show("drop"); return; }
+  if (res.ok) return setState({ screen: "upload" });
   err.textContent = (await res.json().catch(() => ({}))).detail || "Qualcosa è andato storto.";
   err.hidden = false;
 });
 
-// ---------- caricamento ----------
-
-const drop = $("#drop");
-const input = $("#file");
-
-input.addEventListener("change", () => input.files[0] && upload(input.files[0]));
-
-["dragenter", "dragover"].forEach((type) =>
-  document.addEventListener(type, (e) => {
-    if ($("#drop").hidden) return;
-    e.preventDefault();
-    drop.classList.add("over");
-  })
-);
-["dragleave", "drop"].forEach((type) =>
-  document.addEventListener(type, (e) => {
-    if (type === "dragleave" && e.relatedTarget) return;
-    drop.classList.remove("over");
-  })
-);
-document.addEventListener("drop", (e) => {
-  if ($("#drop").hidden) return;
-  e.preventDefault();
-  const file = e.dataTransfer.files[0];
-  if (file) upload(file);
+const fileInput = $("#file");
+fileInput.addEventListener("change", () => {
+  if (fileInput.files[0]) upload(fileInput.files[0]);
+  fileInput.value = "";
 });
 
-function fail(message) {
-  $("#error-msg").textContent = message;
-  show("error");
-}
+const drop = $("#drop");
+document.addEventListener("dragover", (e) => {
+  if (state.screen !== "upload") return;
+  e.preventDefault();
+  drop.classList.add("is-over");
+});
+document.addEventListener("dragleave", (e) => {
+  if (!e.relatedTarget) drop.classList.remove("is-over");
+});
+document.addEventListener("drop", (e) => {
+  drop.classList.remove("is-over");
+  if (state.screen !== "upload") return;
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]);
+});
+
+// ---------- caricamento ----------
 
 async function upload(file) {
-  input.value = "";
   if (file.size > config.max_upload_mb * 1024 * 1024) {
-    return fail(`Il file è troppo grande: il limite è ${config.max_upload_mb} MB.`);
+    return setState({ screen: "error", error: `Il file è troppo grande: il limite è ${config.max_upload_mb} MB.` });
   }
-  $("#loading-name").textContent = `${file.name} · sto separando pagine dispari e pari`;
-  show("loading");
+  setState({ screen: "working", workingName: file.name });
   const started = performance.now();
   const body = new FormData();
   body.append("file", file);
+
   let res, data;
   try {
     res = await fetch("/api/split", { method: "POST", body, credentials: "same-origin" });
     data = await res.json();
   } catch {
-    return fail("Non riesco a raggiungere il server. Controlla la connessione e riprova.");
+    return setState({ screen: "error", error: "Non riesco a raggiungere il server. Controlla la connessione e riprova." });
   }
-  if (res.status === 401) { show("login"); return; }
-  if (!res.ok) return fail(data.detail || "Qualcosa è andato storto, riprova.");
-  // Il foglio "passa nella stampante" almeno un attimo, così il cambio di stato non sfarfalla.
-  const wait = 600 - (performance.now() - started);
+  if (res.status === 401) return setState({ screen: "login" });
+  if (!res.ok) return setState({ screen: "error", error: data.detail || "Qualcosa è andato storto, riprova." });
+
+  // Lascia vedere la barra almeno un attimo, così il cambio non sfarfalla.
+  const wait = 500 - (performance.now() - started);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  render(data);
+  setState({ screen: "result", job: data, step: 1, step2Unlocked: false });
 }
-
-// ---------- risultato ----------
-
-let current = null;
-
-function render(data) {
-  current = data;
-  $("#r-name").textContent = data.name;
-  $("#r-pages").textContent = `${data.pages} ${data.pages === 1 ? "pagina" : "pagine"} (${data.pages % 2 ? "dispari" : "pari"})`;
-  $("#r-sheets").innerHTML = `<b>${data.sheets} ${data.sheets === 1 ? "foglio" : "fogli"}</b> da usare`;
-  $("#r-blank").hidden = !data.blank_added;
-  $("#r-single").hidden = !data.single_page;
-
-  const dl1 = $("#dl-1"), dl2 = $("#dl-2");
-  dl1.href = data.files.front.url;
-  dl1.download = data.files.front.filename;
-  $("#dl-1-name").textContent = data.files.front.filename;
-  if (!data.single_page) {
-    dl2.href = data.files.back.url;
-    dl2.download = data.files.back.filename;
-    $("#dl-2-name").textContent = data.files.back.filename;
-  }
-  $("#tab-2").hidden = data.single_page;
-  $(".phase-tabs").style.gridTemplateColumns = data.single_page ? "1fr" : "";
-  $("#printed").hidden = data.single_page;
-  $("#tab-2").disabled = true;
-  anim.configure({ blank: data.blank_added });
-  showPhase(1);
-  show("result");
-}
-
-// Cambiare fase non scarica niente: i PDF si scaricano solo dai loro pulsanti.
-function showPhase(n) {
-  for (const i of [1, 2]) {
-    $("#tab-" + i).setAttribute("aria-selected", String(i === n));
-    $("#tab-" + i).tabIndex = i === n ? 0 : -1;
-    $("#phase-" + i).hidden = i !== n;
-  }
-  if (n === 2) anim.restart(); else anim.stop();
-}
-
-$("#tab-1").addEventListener("click", () => showPhase(1));
-$("#tab-2").addEventListener("click", () => showPhase(2));
-$(".phase-tabs").addEventListener("keydown", (e) => {
-  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  const target = e.key === "ArrowRight" ? 2 : 1;
-  if ($("#tab-" + target).disabled || $("#tab-" + target).hidden) return;
-  showPhase(target);
-  $("#tab-" + target).focus();
-});
-
-$("#printed").addEventListener("click", () => {
-  if (!current || current.single_page) return;
-  $("#tab-2").disabled = false;
-  showPhase(2);
-  $(".phase-tabs").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
-});
-
-document.addEventListener("click", (e) => {
-  const action = e.target.closest("[data-action]")?.dataset.action;
-  if (action === "reset") { anim.stop(); current = null; show("drop"); }
-  if (action === "play") anim.toggle();
-  if (action === "restart") anim.restart();
-  if (action === "prev") anim.go((anim.phase() + 2) % 3);
-  if (action === "next") anim.go((anim.phase() + 1) % 3);
-  const dot = e.target.closest(".dot");
-  if (dot) anim.go(Number(dot.dataset.phase));
-});
 
 // ---------- animazione ----------
-
-const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-const reducedMotion = () => motionQuery.matches;
+// Una pila vista dall'alto: lato verde FRONTE, lato arancio RETRO.
+// La posizione di ogni istante è calcolata dal tempo t (secondi).
 
 const anim = (() => {
-  // Una sola pila di fogli, vista dall'alto: un lato verde (FRONTE) e uno
-  // arancio (RETRO). Timeline continua in 3 passaggi, calcolata dal tempo t.
   const LOOP = 10;
-  const PHASES = [0, 3.0, 6.4];       // inizio di ogni passaggio
-  const STILLS = [2.6, 6.0, 9.6];     // fotogrammi fermi per reduced-motion
-  const SLOT = [50, 8], OUT = [50, 25], TRAY = [50, 72], FEED = [50, 50];
+  const STARTS = [0, 3.0, 6.4];   // inizio dei 3 passaggi
+  const STILLS = [2.6, 6.35, 9.6]; // fotogrammi fermi (pausa o movimento ridotto)
+  const SLOT = 8, OUT = 25, TRAY = 72, FEED = 50; // posizioni verticali in %
 
-  const card = $("#card"), flipper = $("#flipper"), backSub = $("#back-sub"), done = $("#done");
-  const caption = $("#caption");
-  const dots = [...document.querySelectorAll(".dot")];
-  const playBtn = document.querySelector('[data-action="play"]');
+  const card = $("#card"), flipper = $("#flipper"), backSub = $("#back-sub"), badge = $("#done-badge");
+  const caption = $("#caption"), count = $("#anim-count"), toggleBtn = $("#anim-toggle");
 
-  let t = 0, playing = false, raf = 0, last = 0, blank = false, shownPhase = -1;
+  let t = 0, playing = false, running = false, raf = 0, last = 0, blank = false;
 
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const ease = (x) => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
   const prog = (start, dur) => ease((t - start) / dur);
   const lerp = (a, b, p) => a + (b - a) * p;
-
-  const faceUp = () => config.reinsert_face === "up";
-  const topToMe = () => config.reinsert_top === "me";
+  const phase = () => (t < STARTS[1] ? 0 : t < STARTS[2] ? 1 : 2);
 
   function captions() {
-    const side = faceUp() ? "girala: deve vedersi il FRONTE verde" : "senza girarla: deve vedersi il RETRO bianco";
-    const dir = topToMe() ? "con la cima verso di te" : "con la cima verso la stampante";
+    const up = config.reinsert_face === "up";
+    const side = up ? "girala, così sopra vedi il FRONTE verde" : "senza girarla, così sopra resta il RETRO bianco";
+    const dir = config.reinsert_top === "me" ? "con la cima verso di te" : "con la cima verso la stampante";
     return [
-      "Stampa il file ①. I fogli escono a faccia in giù: sopra vedi il RETRO, ancora bianco.",
-      `Prendi la pila e mettila nel vassoio, ${side}, ${dir}.`,
+      "Primo giro: i fogli escono a faccia in giù. Sopra vedi il RETRO, ancora bianco.",
+      `Prendi la pila e mettila nel vassoio: ${side}, ${dir}.`,
       blank
-        ? "Stampa il file ②: il retro viene stampato. Il primo foglio resta bianco dietro, è previsto."
-        : "Stampa il file ②: il retro viene stampato. Fatto!",
+        ? "Stampa il PDF ②: il retro viene stampato. Il primo foglio resta bianco dietro, è previsto."
+        : "Stampa il PDF ②: il retro viene stampato. Fatto!",
     ];
   }
 
-  const phaseAt = () => (t < PHASES[1] ? 0 : t < PHASES[2] ? 1 : 2);
-
   function draw() {
-    // flipY: 180 = si vede il RETRO (faccia in giù), 0 = si vede il FRONTE.
-    let x = SLOT[0], y = SLOT[1], scale = 0.9, op = 0, flipY = 180, spin = 0, lift = 0, printed = false, badge = 0;
+    const up = config.reinsert_face === "up";
+    const toMe = config.reinsert_top === "me";
+    // flipY 180 = sopra c'è il RETRO; 0 = sopra c'è il FRONTE
+    let y, op, scale, flipY = 180, spin = 0, lift = 0, printed = false, done = 0;
 
-    // 1) esce dalla stampante e si posa nell'uscita
     const pOut = prog(0.3, 0.9);
-    y = lerp(SLOT[1], OUT[1], pOut); scale = lerp(0.9, 1, pOut); op = clamp(pOut * 2);
+    y = lerp(SLOT, OUT, pOut); op = clamp(pOut * 2); scale = lerp(0.9, 1, pOut);
 
-    // 2) si solleva, eventualmente si gira, scende nel vassoio
-    if (t >= PHASES[1]) {
-      const up = prog(3.1, 0.5), turn = prog(3.7, 1.0), move = prog(4.8, 1.1), down = prog(5.9, 0.4);
-      lift = up - down;
-      if (faceUp()) flipY = 180 - 180 * turn;
-      if (topToMe()) spin = 180 * turn;
-      y = lerp(OUT[1], TRAY[1], move);
+    if (t >= STARTS[1]) {
+      const turn = prog(3.7, 1.0);
+      lift = prog(3.1, 0.5) - prog(5.9, 0.4);
+      if (up) flipY = 180 - 180 * turn;
+      if (toMe) spin = 180 * turn;
+      y = lerp(OUT, TRAY, prog(4.8, 1.1));
     }
 
-    // 3) entra nella stampante, riesce stampata anche dietro
-    if (t >= PHASES[2]) {
-      const pin = prog(6.6, 0.7);
-      y = lerp(TRAY[1], FEED[1], pin); op = 1 - pin; scale = lerp(1, 0.92, pin);
+    if (t >= STARTS[2]) {
+      const pIn = prog(6.6, 0.7);
+      y = lerp(TRAY, FEED, pIn); op = 1 - pIn; scale = lerp(1, 0.92, pIn);
       if (t >= 7.4) {
-        const pout = prog(7.4, 0.8);
-        y = lerp(SLOT[1], OUT[1], pout); op = clamp(pout * 2); scale = lerp(0.9, 1, pout);
+        const pBack = prog(7.4, 0.8);
+        y = lerp(SLOT, OUT, pBack); op = clamp(pBack * 2); scale = lerp(0.9, 1, pBack);
         spin = 0; printed = true;
-        // esce a faccia in giù (FRONTE sopra), poi la giriamo per mostrare il RETRO stampato
-        flipY = 0 + 180 * prog(8.4, 0.7);
-        badge = prog(8.9, 0.4);
+        flipY = 180 * prog(8.4, 0.7); // esce col FRONTE sopra, poi la giriamo: retro stampato
+        done = prog(8.9, 0.4);
       }
     }
 
-    const s = scale * (1 + 0.08 * lift);
-    card.style.left = x + "%";
     card.style.top = y + "%";
     card.style.opacity = op.toFixed(2);
-    card.style.transform = `translate(-50%, -50%) rotateZ(${spin.toFixed(1)}deg) scale(${s.toFixed(3)})`;
+    card.style.transform = `translate(-50%, -50%) rotate(${spin.toFixed(1)}deg) scale(${(scale * (1 + 0.08 * lift)).toFixed(3)})`;
+    card.style.filter = lift > 0.01 ? `drop-shadow(0 ${(14 * lift).toFixed(1)}px ${(12 * lift).toFixed(1)}px rgba(0,0,0,.25))` : "none";
     flipper.style.transform = `rotateY(${flipY.toFixed(1)}deg)`;
-    card.style.filter = lift > 0.01 ? `drop-shadow(0 ${(14 * lift).toFixed(1)}px ${(12 * lift).toFixed(1)}px rgba(31,29,26,.25))` : "none";
-    card.classList.toggle("printed", printed);
+    card.classList.toggle("is-printed", printed);
     backSub.textContent = printed ? "file ②" : "ancora bianco";
-    done.style.opacity = badge.toFixed(2);
+    badge.style.opacity = done.toFixed(2);
 
-    const phase = phaseAt();
-    if (phase !== shownPhase) {
-      shownPhase = phase;
-      caption.textContent = captions()[phase];
-      $("#step-num").textContent = `Passo ${phase + 1} di 3`;
-      dots.forEach((d, i) => (i === phase ? d.setAttribute("aria-current", "step") : d.removeAttribute("aria-current")));
-    }
+    const p = phase();
+    const text = captions()[p];
+    if (caption.textContent !== text) caption.textContent = text;
+    count.textContent = `${p + 1} / 3`;
   }
 
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    t = (t + Math.min(0.05, (now - last) / 1000)) % LOOP;
     last = now;
-    t = (t + dt) % LOOP;
     draw();
     raf = requestAnimationFrame(frame);
   }
@@ -265,31 +243,44 @@ const anim = (() => {
     playing = on && !reducedMotion();
     cancelAnimationFrame(raf);
     if (playing) { last = performance.now(); raf = requestAnimationFrame(frame); }
-    playBtn.classList.toggle("paused", !playing);
-    playBtn.setAttribute("aria-label", playing ? "Pausa" : "Riproduci");
-    playBtn.hidden = reducedMotion();
+    toggleBtn.textContent = playing ? "❚❚" : "▶";
+    toggleBtn.setAttribute("aria-label", playing ? "Pausa" : "Riproduci");
+    toggleBtn.hidden = reducedMotion();
   }
 
-  function go(phase) {
-    t = playing ? PHASES[phase] : STILLS[phase];
-    shownPhase = -1;
+  function jump(p) {
+    t = playing ? STARTS[p] : STILLS[p];
     draw();
   }
 
-  motionQuery.addEventListener("change", () => {
-    if ($("#phase-2").hidden) return;
-    setPlaying(!reducedMotion());
-    if (reducedMotion()) go(phaseAt());
-  });
-
   return {
-    configure(opts) { blank = !!opts.blank; shownPhase = -1; },
-    restart() { setPlaying(true); go(0); },
-    stop() { playing = false; cancelAnimationFrame(raf); },
-    toggle() { setPlaying(!playing); if (!playing) { shownPhase = -1; draw(); } },
-    go,
-    phase: phaseAt,
+    start(opts) {
+      if (running) return;
+      running = true;
+      blank = opts.blank;
+      setPlaying(true);
+      jump(0);
+    },
+    stop() {
+      running = false;
+      playing = false;
+      cancelAnimationFrame(raf);
+    },
+    control(action) {
+      if (action === "toggle") { setPlaying(!playing); if (!playing) jump(phase()); }
+      if (action === "next") jump((phase() + 1) % 3);
+      if (action === "prev") jump((phase() + 2) % 3);
+    },
   };
 })();
 
-boot();
+// ---------- avvio ----------
+
+(async function boot() {
+  try {
+    config = { ...config, ...(await (await fetch("/api/config", { credentials: "same-origin" })).json()) };
+  } catch { /* restano i valori di default */ }
+  $("#max-mb").textContent = config.max_upload_mb;
+  $("#ttl").textContent = config.file_ttl_min;
+  setState({ screen: config.auth_required && !config.authenticated ? "login" : "upload" });
+})();

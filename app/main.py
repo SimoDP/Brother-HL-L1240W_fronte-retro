@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -78,6 +78,11 @@ async def guard(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/") and path not in OPEN_PATHS and not is_authenticated(request):
         return JSONResponse({"detail": "Serve la password."}, status_code=401)
+    if path.startswith("/static/"):
+        response = await call_next(request)
+        # Gli URL contengono la versione (?v=...): possono restare in cache per sempre.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
     if path == "/api/split":
         # Rifiuta subito i file enormi, prima di riceverli tutti.
         length = request.headers.get("content-length")
@@ -185,4 +190,25 @@ async def download(job_id: str, n: str):
     return FileResponse(path, media_type="application/pdf", filename=FILES[n].format(stem))
 
 
-app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+# --- pagina ---
+
+def asset_version() -> str:
+    """Impronta dei file statici: cambia a ogni deploy che li modifica."""
+    digest = hashlib.sha256()
+    for f in sorted(STATIC_DIR.rglob("*")):
+        if f.is_file():
+            digest.update(f.name.encode() + f.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+# La pagina chiede style.css e app.js con ?v=<impronta>: dopo un deploy il
+# browser scarica per forza quelli nuovi, invece di mischiare vecchi e nuovi.
+INDEX_HTML = (STATIC_DIR / "index.html").read_text(encoding="utf-8").replace("{{v}}", asset_version())
+
+
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    return HTMLResponse(INDEX_HTML, headers={"Cache-Control": "no-cache"})
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
