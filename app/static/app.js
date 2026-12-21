@@ -108,44 +108,45 @@ function render(data) {
   dl1.href = data.files.front.url;
   dl1.download = data.files.front.filename;
   $("#dl-1-name").textContent = data.files.front.filename;
-  dl1.className = "dl dl-on";
-  dl2.hidden = data.single_page;
-  $("#printed").hidden = data.single_page;
   if (!data.single_page) {
     dl2.href = data.files.back.url;
     dl2.download = data.files.back.filename;
     $("#dl-2-name").textContent = data.files.back.filename;
   }
-  lockSecond(true);
-  $("#howto").hidden = true;
-  anim.stop();
+  $("#tab-2").hidden = data.single_page;
+  $(".phase-tabs").style.gridTemplateColumns = data.single_page ? "1fr" : "";
+  $("#printed").hidden = data.single_page;
+  $("#tab-2").disabled = true;
+  anim.configure({ blank: data.blank_added });
+  showPhase(1);
   show("result");
 }
 
-function lockSecond(locked) {
-  const dl2 = $("#dl-2");
-  dl2.className = "dl " + (locked ? "dl-off" : "dl-on");
-  dl2.setAttribute("aria-disabled", String(locked));
-  dl2.tabIndex = locked ? -1 : 0;
-}
-
-function firstRoundDone() {
-  if (!current || current.single_page) return;
-  $("#dl-1").className = "dl done";
-  $("#printed").hidden = true;
-  lockSecond(false);
-  const howto = $("#howto");
-  if (howto.hidden) {
-    howto.hidden = false;
-    anim.configure({ blank: current.blank_added });
-    anim.restart();
-    howto.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+// Cambiare fase non scarica niente: i PDF si scaricano solo dai loro pulsanti.
+function showPhase(n) {
+  for (const i of [1, 2]) {
+    $("#tab-" + i).setAttribute("aria-selected", String(i === n));
+    $("#tab-" + i).tabIndex = i === n ? 0 : -1;
+    $("#phase-" + i).hidden = i !== n;
   }
+  if (n === 2) anim.restart(); else anim.stop();
 }
 
-$("#printed").addEventListener("click", firstRoundDone);
-$("#dl-2").addEventListener("click", (e) => {
-  if ($("#dl-2").getAttribute("aria-disabled") === "true") e.preventDefault();
+$("#tab-1").addEventListener("click", () => showPhase(1));
+$("#tab-2").addEventListener("click", () => showPhase(2));
+$(".phase-tabs").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const target = e.key === "ArrowRight" ? 2 : 1;
+  if ($("#tab-" + target).disabled || $("#tab-" + target).hidden) return;
+  showPhase(target);
+  $("#tab-" + target).focus();
+});
+
+$("#printed").addEventListener("click", () => {
+  if (!current || current.single_page) return;
+  $("#tab-2").disabled = false;
+  showPhase(2);
+  $(".phase-tabs").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
 });
 
 document.addEventListener("click", (e) => {
@@ -276,7 +277,7 @@ const anim = (() => {
   }
 
   motionQuery.addEventListener("change", () => {
-    if ($("#howto").hidden) return;
+    if ($("#phase-2").hidden) return;
     setPlaying(!reducedMotion());
     if (reducedMotion()) go(phaseAt());
   });

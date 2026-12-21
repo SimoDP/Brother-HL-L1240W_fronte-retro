@@ -75,19 +75,26 @@
       </div>
     </section>
 
-    <div class="downloads">
-      <a id="dl-1" class="dl dl-on" href="#" download>
-        <span class="num">①</span>
-        <span class="dl-text"><span class="dl-label">Scarica il fronte</span><span id="dl-1-name" class="dl-file"></span></span>
-      </a>
-      <a id="dl-2" class="dl dl-off" href="#" download aria-disabled="true" tabindex="-1">
-        <span class="num">②</span>
-        <span class="dl-text"><span class="dl-label">Scarica il retro</span><span id="dl-2-name" class="dl-file"></span></span>
-      </a>
+    <div class="phase-tabs" role="tablist" aria-label="Fasi di stampa">
+      <button id="tab-1" type="button" role="tab" class="phase-tab" aria-selected="true" aria-controls="phase-1">
+        <span class="num">①</span><span>Primo giro</span>
+      </button>
+      <button id="tab-2" type="button" role="tab" class="phase-tab" aria-selected="false" aria-controls="phase-2" disabled>
+        <span class="num">②</span><span>Secondo giro</span>
+      </button>
     </div>
-    <button id="printed" type="button" class="link-btn">Ho stampato il primo giro ✓</button>
 
-    <section id="howto" class="howto" aria-labelledby="howto-title" hidden>
+    <section id="phase-1" class="phase" role="tabpanel" aria-labelledby="tab-1">
+      <p class="phase-hint">Stampa le pagine dispari: è il <b>fronte</b> dei fogli.</p>
+      <a id="dl-1" class="dl-btn" href="#" download>
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span class="dl-text"><span class="dl-label">Scarica il PDF da stampare</span><span id="dl-1-name" class="dl-file"></span></span>
+      </a>
+      <button id="printed" type="button" class="next-btn">Ho stampato il primo giro →</button>
+    </section>
+
+    <section id="phase-2" class="phase" role="tabpanel" aria-labelledby="tab-2" hidden>
+    <section id="howto" class="howto" aria-labelledby="howto-title">
       <div class="howto-head">
         <h2 id="howto-title">Come rimettere i fogli</h2>
         <span id="step-num" class="muted tabular">Passo 1 di 3</span>
@@ -131,6 +138,12 @@
         <button type="button" class="ctl" data-action="restart" aria-label="Rivedi dall'inizio"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
         <button type="button" class="ctl" data-action="next" aria-label="Passo successivo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>
+    </section>
+
+      <a id="dl-2" class="dl-btn" href="#" download>
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span class="dl-text"><span class="dl-label">Scarica il PDF da stampare</span><span id="dl-2-name" class="dl-file"></span></span>
+      </a>
     </section>
 
     <button type="button" class="link-btn muted-link" data-action="reset">Carica un altro PDF</button>

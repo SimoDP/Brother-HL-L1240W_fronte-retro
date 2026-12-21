@@ -151,21 +151,41 @@ label.sheet { cursor: pointer; }
 .btn-ink { background: #1F1D1A; color: #F6F1E7; }
 .btn-outline { background: transparent; color: #1F1D1A; border: 1.5px solid #1F1D1A; }
 
-.downloads { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
-.dl {
-  display: flex; align-items: center; gap: 16px;
-  min-height: 84px; padding: 16px 20px; border-radius: 14px;
-  text-decoration: none;
-  transition: background-color 300ms var(--ease), color 300ms var(--ease), border-color 300ms var(--ease), transform 200ms var(--ease);
+.phase-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  padding: 6px; border-radius: 16px; background: var(--fold);
 }
-.dl:active { transform: scale(.98); }
-.dl-on { background: var(--btn); color: var(--btn-ink); border: 1.5px solid var(--btn); }
-.dl-off { background: transparent; color: var(--muted); border: 1.5px dashed var(--line); pointer-events: none; }
-.dl.done { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+.phase-tab {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 56px; padding: 0 12px; border: none; border-radius: 11px;
+  background: transparent; color: var(--ink); font: 600 16px var(--sans); cursor: pointer; white-space: nowrap;
+  transition: background-color 250ms var(--ease), color 250ms var(--ease), box-shadow 250ms var(--ease);
+}
+.phase-tab .num { font-size: 28px; }
+.phase-tab[aria-selected="true"] { background: var(--paper); box-shadow: 0 2px 8px rgba(31, 29, 26, .12); }
+.phase-tab:disabled { color: var(--muted); cursor: not-allowed; opacity: .7; }
+@media (prefers-color-scheme: dark) { .phase-tabs { background: #33312E; } }
+
+.phase { display: flex; flex-direction: column; gap: 20px; animation: enter 320ms var(--ease); }
+.phase-hint { margin: 0; font-size: 17px; text-align: center; }
+.dl-btn {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  min-height: 76px; padding: 14px 22px; border-radius: 14px;
+  background: var(--btn); color: var(--btn-ink); text-decoration: none;
+  transition: transform 200ms var(--ease), filter 200ms var(--ease);
+}
+.dl-btn:hover { filter: brightness(1.08); }
+.dl-btn:active { transform: scale(.98); }
 .num { font: 400 40px/1 var(--serif); }
 .dl-text { display: flex; flex-direction: column; min-width: 0; }
 .dl-label { font-weight: 600; font-size: 17px; }
 .dl-file { font-size: 13px; opacity: .85; overflow-wrap: anywhere; }
+.next-btn {
+  align-self: center; min-height: 48px; padding: 0 22px; border-radius: 999px;
+  border: 1.5px solid var(--accent-text); background: transparent; color: var(--accent-text);
+  font: 600 15px var(--sans); cursor: pointer;
+}
+.next-btn:hover { background: var(--accent-text); color: var(--paper); }
 
 .link-btn {
   align-self: center; min-height: 44px; padding: 0 16px; border: none; background: transparent;
@@ -173,12 +193,6 @@ label.sheet { cursor: pointer; }
   text-decoration: underline; text-underline-offset: 4px; cursor: pointer;
 }
 .muted-link { color: var(--muted); }
-#printed {
-  margin-top: -8px; min-height: 48px; padding: 0 22px; border-radius: 999px;
-  border: 1.5px solid var(--accent-text); text-decoration: none; font-weight: 600;
-}
-#printed:hover { background: var(--accent-text); color: var(--paper); }
-
 /* Animazione */
 .howto { display: flex; flex-direction: column; gap: 16px; padding: 28px; border: 1px solid var(--line); border-radius: 16px; }
 .howto-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -261,10 +275,13 @@ h2 { margin: 0; font: 400 26px/1.2 var(--serif); }
   .sheet { min-height: 300px; }
   .howto { padding: 20px 16px; }
   .caption { font-size: 19px; }
+  .phase-tab { gap: 6px; font-size: 15px; padding: 0 6px; }
+  .phase-tab .num { font-size: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .state, .stripes { animation: none; }
-  .sheet, .dl, .dot::before { transition: none; }
+  .sheet, .dl-btn, .phase-tab, .dot::before { transition: none; }
+  .phase { animation: none; }
   #drop:hover, #drop.over { transform: none; }
 }
