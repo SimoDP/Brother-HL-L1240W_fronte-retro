@@ -108,45 +108,45 @@ function render(data) {
   dl1.href = data.files.front.url;
   dl1.download = data.files.front.filename;
   $("#dl-1-name").textContent = data.files.front.filename;
-  dl1.className = "dl dl-on";
-  dl2.hidden = data.single_page;
-  $("#printed").hidden = data.single_page;
   if (!data.single_page) {
     dl2.href = data.files.back.url;
     dl2.download = data.files.back.filename;
     $("#dl-2-name").textContent = data.files.back.filename;
   }
-  lockSecond(true);
-  $("#howto").hidden = true;
-  anim.stop();
+  $("#tab-2").hidden = data.single_page;
+  $(".phase-tabs").style.gridTemplateColumns = data.single_page ? "1fr" : "";
+  $("#printed").hidden = data.single_page;
+  $("#tab-2").disabled = true;
+  anim.configure({ blank: data.blank_added });
+  showPhase(1);
   show("result");
 }
 
-function lockSecond(locked) {
-  const dl2 = $("#dl-2");
-  dl2.className = "dl " + (locked ? "dl-off" : "dl-on");
-  dl2.setAttribute("aria-disabled", String(locked));
-  dl2.tabIndex = locked ? -1 : 0;
-}
-
-function firstRoundDone() {
-  if (!current || current.single_page) return;
-  $("#dl-1").className = "dl done";
-  $("#printed").hidden = true;
-  lockSecond(false);
-  const howto = $("#howto");
-  if (howto.hidden) {
-    howto.hidden = false;
-    anim.configure({ blank: current.blank_added });
-    anim.restart();
-    howto.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+// Cambiare fase non scarica niente: i PDF si scaricano solo dai loro pulsanti.
+function showPhase(n) {
+  for (const i of [1, 2]) {
+    $("#tab-" + i).setAttribute("aria-selected", String(i === n));
+    $("#tab-" + i).tabIndex = i === n ? 0 : -1;
+    $("#phase-" + i).hidden = i !== n;
   }
+  if (n === 2) anim.restart(); else anim.stop();
 }
 
-$("#dl-1").addEventListener("click", () => setTimeout(firstRoundDone, 300));
-$("#printed").addEventListener("click", firstRoundDone);
-$("#dl-2").addEventListener("click", (e) => {
-  if ($("#dl-2").getAttribute("aria-disabled") === "true") e.preventDefault();
+$("#tab-1").addEventListener("click", () => showPhase(1));
+$("#tab-2").addEventListener("click", () => showPhase(2));
+$(".phase-tabs").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const target = e.key === "ArrowRight" ? 2 : 1;
+  if ($("#tab-" + target).disabled || $("#tab-" + target).hidden) return;
+  showPhase(target);
+  $("#tab-" + target).focus();
+});
+
+$("#printed").addEventListener("click", () => {
+  if (!current || current.single_page) return;
+  $("#tab-2").disabled = false;
+  showPhase(2);
+  $(".phase-tabs").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
 });
 
 document.addEventListener("click", (e) => {
@@ -166,16 +166,15 @@ const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 const reducedMotion = () => motionQuery.matches;
 
 const anim = (() => {
-  // Una timeline continua di 10 s in 3 passaggi. Ogni foglio ha posizione,
-  // scala e opacità calcolate dal tempo t: niente librerie, solo matematica.
+  // Una sola pila di fogli, vista dall'alto: un lato verde (FRONTE) e uno
+  // arancio (RETRO). Timeline continua in 3 passaggi, calcolata dal tempo t.
   const LOOP = 10;
-  const PHASES = [0, 3.2, 6.0];         // inizio di ogni passaggio
-  const STILLS = [2.9, 5.8, 9.6];       // fotogrammi fermi per reduced-motion
-  const SLOT = [288, 100], OUT = [288, 80], TRAY = [250, 246], FEED = [250, 205];
+  const PHASES = [0, 3.0, 6.4];       // inizio di ogni passaggio
+  const STILLS = [2.6, 6.0, 9.6];     // fotogrammi fermi per reduced-motion
+  const SLOT = [50, 8], OUT = [50, 25], TRAY = [50, 72], FEED = [50, 50];
 
-  const sheets = [...document.querySelectorAll("#sheets .s-sheet")];
-  const inks = sheets.map((g) => g.querySelector(".s-ink"));
-  const arrow = $("#arrow"), counter = $("#counter"), caption = $("#caption");
+  const card = $("#card"), flipper = $("#flipper"), backSub = $("#back-sub"), done = $("#done");
+  const caption = $("#caption");
   const dots = [...document.querySelectorAll(".dot")];
   const playBtn = document.querySelector('[data-action="play"]');
 
@@ -187,64 +186,63 @@ const anim = (() => {
   const lerp = (a, b, p) => a + (b - a) * p;
 
   const faceUp = () => config.reinsert_face === "up";
-  const toPrinter = () => config.reinsert_top !== "me";
+  const topToMe = () => config.reinsert_top === "me";
 
   function captions() {
-    const face = faceUp() ? "girala (lato stampato in su)" : "senza girarla (lato stampato in giù)";
-    const top = toPrinter() ? "cima verso la stampante" : "cima verso di te";
+    const side = faceUp() ? "girala: deve vedersi il FRONTE verde" : "senza girarla: deve vedersi il RETRO bianco";
+    const dir = topToMe() ? "con la cima verso di te" : "con la cima verso la stampante";
     return [
-      "Stampa il file ①: i fogli escono a faccia in giù.",
-      `Prendi la pila e rimettila nel vassoio ${face}, ${top}.`,
-      blank ? "Stampa il file ②: il primo foglio esce bianco, è previsto." : "Stampa il file ②: escono i retro.",
+      "Stampa il file ①. I fogli escono a faccia in giù: sopra vedi il RETRO, ancora bianco.",
+      `Prendi la pila e mettila nel vassoio, ${side}, ${dir}.`,
+      blank
+        ? "Stampa il file ②: il retro viene stampato. Il primo foglio resta bianco dietro, è previsto."
+        : "Stampa il file ②: il retro viene stampato. Fatto!",
     ];
   }
 
   const phaseAt = () => (t < PHASES[1] ? 0 : t < PHASES[2] ? 1 : 2);
 
   function draw() {
-    const up = faceUp();
-    const sY = Math.cos(Math.PI * (up ? prog(3.8, 0.8) : 0)); // capovolgimento: 1 → -1
-    // Se la pila si capovolge, il foglio in cima cambia: cambia anche l'ordine di prelievo.
-    const feedRank = (i) => (up ? i : 2 - i);
+    // flipY: 180 = si vede il RETRO (faccia in giù), 0 = si vede il FRONTE.
+    let x = SLOT[0], y = SLOT[1], scale = 0.9, op = 0, flipY = 180, spin = 0, lift = 0, printed = false, badge = 0;
 
-    sheets.forEach((g, i) => {
-      let x = SLOT[0], y = SLOT[1], sc = 1, op = 0, flip = 1, ink = 0;
-      const a = 0.3 + 0.9 * i;
-      if (t >= a) {
-        const p = prog(a, 0.7);
-        x = OUT[0]; y = lerp(SLOT[1], OUT[1] - 6 * i, p); op = clamp(p * 3); sc = lerp(0.92, 1, p);
-      }
-      if (t >= 3.2) {
-        const mv = prog(4.6, 1.0);
-        x = lerp(OUT[0], TRAY[0], mv);
-        y = lerp(OUT[1] - prog(3.2, 0.6) * 50, TRAY[1], mv) - 6 * i * sY;
-        sc = lerp(1, 1.15, mv); flip = sY; ink = up && sY < 0 ? 1 : 0;
-      }
-      const c = 6.0 + 1.1 * feedRank(i);
-      if (t >= c) {
-        const pin = prog(c, 0.35);
-        x = lerp(TRAY[0], FEED[0], pin); y = lerp(y, FEED[1], pin); op = 1 - pin; sc = 1.15;
-        if (t >= c + 0.5) {
-          const k = feedRank(i), p = prog(c + 0.5, 0.6);
-          x = OUT[0]; y = lerp(SLOT[1], OUT[1] - 6 * k, p); op = clamp(p * 3); sc = lerp(0.92, 1, p); flip = 1; ink = 0;
-        }
-      }
-      g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sc.toFixed(3)} ${(sc * flip).toFixed(3)})`);
-      g.setAttribute("opacity", op.toFixed(2));
-      inks[i].setAttribute("opacity", ink);
-    });
+    // 1) esce dalla stampante e si posa nell'uscita
+    const pOut = prog(0.3, 0.9);
+    y = lerp(SLOT[1], OUT[1], pOut); scale = lerp(0.9, 1, pOut); op = clamp(pOut * 2);
 
-    const arrowOp = t >= 3.8 && t < 6.0 ? Math.min(prog(3.8, 0.3), 1 - prog(5.7, 0.3)) : 0;
-    const mv = prog(4.6, 1.0);
-    const spin = toPrinter() ? 0 : 180 * prog(3.8, 0.8);
-    arrow.setAttribute("transform", `translate(${lerp(OUT[0], TRAY[0], mv).toFixed(1)} ${(lerp(OUT[1] - 50, TRAY[1], mv) - 14).toFixed(1)}) rotate(${spin.toFixed(1)})`);
-    arrow.setAttribute("opacity", arrowOp.toFixed(2));
+    // 2) si solleva, eventualmente si gira, scende nel vassoio
+    if (t >= PHASES[1]) {
+      const up = prog(3.1, 0.5), turn = prog(3.7, 1.0), move = prog(4.8, 1.1), down = prog(5.9, 0.4);
+      lift = up - down;
+      if (faceUp()) flipY = 180 - 180 * turn;
+      if (topToMe()) spin = 180 * turn;
+      y = lerp(OUT[1], TRAY[1], move);
+    }
 
-    const first = ["1", "3", "5"], second = blank ? ["bianca ✓", "4", "2"] : ["6", "4", "2"];
-    let text = "";
-    if (t < 3.2) { const s = first.filter((_, i) => t >= 0.8 + 0.9 * i); if (s.length) text = "fronte: " + s.join(" · "); }
-    else if (t >= 6.5) { const s = second.filter((_, k) => t >= 7.0 + 1.1 * k); if (s.length) text = "retro: " + s.join(" · "); }
-    counter.textContent = text;
+    // 3) entra nella stampante, riesce stampata anche dietro
+    if (t >= PHASES[2]) {
+      const pin = prog(6.6, 0.7);
+      y = lerp(TRAY[1], FEED[1], pin); op = 1 - pin; scale = lerp(1, 0.92, pin);
+      if (t >= 7.4) {
+        const pout = prog(7.4, 0.8);
+        y = lerp(SLOT[1], OUT[1], pout); op = clamp(pout * 2); scale = lerp(0.9, 1, pout);
+        spin = 0; printed = true;
+        // esce a faccia in giù (FRONTE sopra), poi la giriamo per mostrare il RETRO stampato
+        flipY = 0 + 180 * prog(8.4, 0.7);
+        badge = prog(8.9, 0.4);
+      }
+    }
+
+    const s = scale * (1 + 0.08 * lift);
+    card.style.left = x + "%";
+    card.style.top = y + "%";
+    card.style.opacity = op.toFixed(2);
+    card.style.transform = `translate(-50%, -50%) rotateZ(${spin.toFixed(1)}deg) scale(${s.toFixed(3)})`;
+    flipper.style.transform = `rotateY(${flipY.toFixed(1)}deg)`;
+    card.style.filter = lift > 0.01 ? `drop-shadow(0 ${(14 * lift).toFixed(1)}px ${(12 * lift).toFixed(1)}px rgba(31,29,26,.25))` : "none";
+    card.classList.toggle("printed", printed);
+    backSub.textContent = printed ? "file ②" : "ancora bianco";
+    done.style.opacity = badge.toFixed(2);
 
     const phase = phaseAt();
     if (phase !== shownPhase) {
@@ -279,7 +277,7 @@ const anim = (() => {
   }
 
   motionQuery.addEventListener("change", () => {
-    if ($("#howto").hidden) return;
+    if ($("#phase-2").hidden) return;
     setPlaying(!reducedMotion());
     if (reducedMotion()) go(phaseAt());
   });

@@ -75,45 +75,52 @@
       </div>
     </section>
 
-    <div class="downloads">
-      <a id="dl-1" class="dl dl-on" href="#" download>
-        <span class="num">①</span>
-        <span class="dl-text"><span class="dl-label">Scarica il fronte</span><span id="dl-1-name" class="dl-file"></span></span>
-      </a>
-      <a id="dl-2" class="dl dl-off" href="#" download aria-disabled="true" tabindex="-1">
-        <span class="num">②</span>
-        <span class="dl-text"><span class="dl-label">Scarica il retro</span><span id="dl-2-name" class="dl-file"></span></span>
-      </a>
+    <div class="phase-tabs" role="tablist" aria-label="Fasi di stampa">
+      <button id="tab-1" type="button" role="tab" class="phase-tab" aria-selected="true" aria-controls="phase-1">
+        <span class="num">①</span><span>Primo giro</span>
+      </button>
+      <button id="tab-2" type="button" role="tab" class="phase-tab" aria-selected="false" aria-controls="phase-2" disabled>
+        <span class="num">②</span><span>Secondo giro</span>
+      </button>
     </div>
-    <button id="printed" type="button" class="link-btn">Ho stampato il primo giro ✓</button>
 
-    <section id="howto" class="howto" aria-labelledby="howto-title" hidden>
+    <section id="phase-1" class="phase" role="tabpanel" aria-labelledby="tab-1">
+      <p class="phase-hint">Stampa le pagine dispari: è il <b>fronte</b> dei fogli.</p>
+      <a id="dl-1" class="dl-btn" href="#" download>
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span class="dl-text"><span class="dl-label">Scarica il PDF da stampare</span><span id="dl-1-name" class="dl-file"></span></span>
+      </a>
+      <button id="printed" type="button" class="next-btn">Ho stampato il primo giro →</button>
+    </section>
+
+    <section id="phase-2" class="phase" role="tabpanel" aria-labelledby="tab-2" hidden>
+    <section id="howto" class="howto" aria-labelledby="howto-title">
       <div class="howto-head">
         <h2 id="howto-title">Come rimettere i fogli</h2>
         <span id="step-num" class="muted tabular">Passo 1 di 3</span>
       </div>
 
-      <svg id="scene" viewBox="0 0 520 320" role="img" aria-labelledby="caption">
-        <ellipse cx="255" cy="282" rx="190" ry="14" class="s-shadow"/>
-        <polygon points="380,120 430,85 430,205 380,240" class="s-side"/>
-        <polygon points="120,120 170,85 430,85 380,120" class="s-top"/>
-        <rect x="120" y="120" width="260" height="120" rx="6" class="s-front"/>
-        <polygon points="182,104 198,94 392,94 376,104" class="s-slot"/>
-        <circle cx="352" cy="142" r="5" class="s-led"/>
-        <polygon points="140,212 360,212 396,262 104,262" class="s-tray"/>
-        <rect x="232" y="290" width="46" height="24" rx="12" class="s-you"/>
-        <text x="255" y="307" text-anchor="middle" class="s-you-text">TU</text>
-        <g id="sheets">
-          <g class="s-sheet" opacity="0"><polygon points="-84,7 -66,-7 92,-7 74,7"/><path d="M-44 -2 H52 M-48 3 H30" class="s-ink"/></g>
-          <g class="s-sheet" opacity="0"><polygon points="-84,7 -66,-7 92,-7 74,7"/><path d="M-44 -2 H52 M-48 3 H30" class="s-ink"/></g>
-          <g class="s-sheet" opacity="0"><polygon points="-84,7 -66,-7 92,-7 74,7"/><path d="M-44 -2 H52 M-48 3 H30" class="s-ink"/></g>
-        </g>
-        <g id="arrow" opacity="0">
-          <path d="M0 10 V-22 M-9 -12 L0 -23 L9 -12" class="s-arrow"/>
-          <text x="14" y="-8" class="s-arrow-text">cima</text>
-        </g>
-        <text id="counter" x="510" y="36" text-anchor="end" class="s-counter"></text>
-      </svg>
+      <div id="stage" class="stage" role="img" aria-labelledby="caption">
+        <div class="printer" aria-hidden="true">
+          <span class="printer-label">STAMPANTE</span>
+          <span class="out-area">uscita fogli</span>
+        </div>
+        <div class="tray" aria-hidden="true"><span>vassoio carta</span></div>
+        <span class="you" aria-hidden="true">TU</span>
+        <div id="card" class="card3d" aria-hidden="true"><div id="flipper" class="flipper">
+          <div class="face face-front">
+            <span class="face-top">▲ cima</span>
+            <span class="face-word">FRONTE</span>
+            <span class="face-sub">file ①</span>
+          </div>
+          <div class="face face-back">
+            <span class="face-top">▲ cima</span>
+            <span class="face-word">RETRO</span>
+            <span id="back-sub" class="face-sub">ancora bianco</span>
+          </div>
+        </div></div>
+        <span id="done" class="done-badge" aria-hidden="true">✓ fronte e retro</span>
+      </div>
 
       <div class="dots" role="group" aria-label="Passaggi">
         <button type="button" class="dot" data-phase="0" aria-label="Vai al passo 1"></button>
@@ -131,6 +138,12 @@
         <button type="button" class="ctl" data-action="restart" aria-label="Rivedi dall'inizio"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
         <button type="button" class="ctl" data-action="next" aria-label="Passo successivo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>
+    </section>
+
+      <a id="dl-2" class="dl-btn" href="#" download>
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span class="dl-text"><span class="dl-label">Scarica il PDF da stampare</span><span id="dl-2-name" class="dl-file"></span></span>
+      </a>
     </section>
 
     <button type="button" class="link-btn muted-link" data-action="reset">Carica un altro PDF</button>
