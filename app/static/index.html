@@ -4,150 +4,123 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#F6F1E7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#232220" media="(prefers-color-scheme: dark)">
 <title>FronteRetro</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 3h14l6 6v20H6z' fill='%23F6F1E7' stroke='%231F1D1A' stroke-width='2'/%3E%3Cpath d='M20 3v6h6' fill='none' stroke='%231F1D1A' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<link rel="stylesheet" href="/static/style.css?v={{v}}">
+<script src="/static/app.js?v={{v}}" defer></script>
 </head>
 <body>
-<main class="wrap">
+<main class="page">
   <header class="masthead">
     <h1>FronteRetro</h1>
-    <p class="lede">Carica un PDF, scarica due file pronti per stampare fronte e retro a mano.</p>
+    <p class="lede">Carica un PDF e stampalo fronte e retro, un passo alla volta.</p>
   </header>
 
-  <!-- Password -->
-  <form id="login" class="card state" hidden>
-    <label for="password" class="card-title">Password</label>
-    <p class="muted">Questa stampante è privata. Inserisci la password una volta, la ricordo io.</p>
-    <div class="row">
-      <input id="password" name="password" type="password" autocomplete="current-password" required>
-      <button type="submit" class="btn btn-ink">Entra</button>
-    </div>
-    <p id="login-error" class="error-line" role="alert" hidden></p>
-  </form>
-
-  <!-- Vuoto -->
-  <label id="drop" class="sheet state" hidden>
-    <span class="fold" aria-hidden="true"></span>
-    <svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-    <span class="drop-title">Trascina qui il PDF</span>
-    <span class="muted">oppure tocca per sceglierlo · fino a <span id="max-mb">100</span> MB</span>
-    <span class="btn btn-ink" aria-hidden="true">Scegli un file</span>
-    <input id="file" type="file" accept="application/pdf,.pdf" class="visually-hidden">
-  </label>
-
-  <!-- Caricamento -->
-  <div id="loading" class="sheet state loading" hidden aria-live="polite">
-    <span class="drop-title">Il foglio passa nella stampante…</span>
-    <div class="bar" role="progressbar" aria-label="Preparazione dei file"><div class="stripes"></div></div>
-    <span id="loading-name" class="muted"></span>
-  </div>
-
-  <!-- Errore -->
-  <div id="error" class="card state" hidden role="alert">
-    <span id="error-msg" class="card-title"></span>
-    <button type="button" class="btn btn-outline" data-action="reset">Carica un altro file</button>
-  </div>
-
-  <!-- Pronto -->
-  <div id="result" class="state stack" hidden>
-    <section class="card summary" aria-label="Riepilogo">
-      <div class="summary-head">
-        <span id="r-name" class="card-title"></span>
-        <span id="r-pages" class="muted"></span>
+  <!-- Schermata: password -->
+  <section data-screen="login" class="panel" hidden>
+    <form id="login-form" class="stack">
+      <label for="password" class="panel-title">Password</label>
+      <p class="muted">Inseriscila una volta, poi la ricordo io.</p>
+      <div class="row">
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit" class="btn btn-nav">Entra</button>
       </div>
-      <div class="summary-row">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
-        <span id="r-sheets"></span>
-      </div>
-      <div id="r-blank" class="summary-row accent-text" hidden>
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg>
-        <span>aggiunta 1 pagina bianca, così non devi togliere fogli</span>
-      </div>
-      <div id="r-single" class="summary-row accent-text" hidden>
-        <span>Non serve il retro: c'è una pagina sola.</span>
-      </div>
-    </section>
+      <p id="login-error" class="error-text" role="alert" hidden></p>
+    </form>
+  </section>
 
-    <div class="phase-tabs" role="tablist" aria-label="Fasi di stampa">
-      <button id="tab-1" type="button" role="tab" class="phase-tab" aria-selected="true" aria-controls="phase-1">
-        <span class="num">①</span><span>Primo giro</span>
-      </button>
-      <button id="tab-2" type="button" role="tab" class="phase-tab" aria-selected="false" aria-controls="phase-2" disabled>
-        <span class="num">②</span><span>Secondo giro</span>
-      </button>
+  <!-- Schermata: carica -->
+  <section data-screen="upload" hidden>
+    <label id="drop" class="drop">
+      <span class="drop-fold" aria-hidden="true"></span>
+      <svg aria-hidden="true" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <span class="drop-title">Trascina qui il PDF</span>
+      <span class="muted">oppure tocca per sceglierlo · fino a <span id="max-mb">100</span> MB</span>
+      <span class="btn btn-nav" aria-hidden="true">Scegli un file</span>
+      <input id="file" type="file" accept="application/pdf,.pdf" class="sr-only">
+    </label>
+  </section>
+
+  <!-- Schermata: elaborazione -->
+  <section data-screen="working" class="panel stack" hidden aria-live="polite">
+    <span class="panel-title">Sto preparando i due file…</span>
+    <div class="bar" role="progressbar" aria-label="Preparazione dei file"><div class="bar-fill"></div></div>
+    <span id="working-name" class="muted"></span>
+  </section>
+
+  <!-- Schermata: errore -->
+  <section data-screen="error" class="panel stack" hidden role="alert">
+    <span id="error-text" class="panel-title"></span>
+    <button type="button" class="btn btn-nav" data-go="upload">Carica un altro file</button>
+  </section>
+
+  <!-- Schermata: risultato -->
+  <section data-screen="result" class="stack-lg" hidden>
+    <div class="panel summary">
+      <span id="sum-name" class="panel-title"></span>
+      <span id="sum-pages" class="muted"></span>
+      <span id="sum-sheets"></span>
+      <span id="sum-blank" class="note" hidden>+ aggiunta 1 pagina bianca, così non devi togliere fogli</span>
     </div>
 
-    <section id="phase-1" class="phase" role="tabpanel" aria-labelledby="tab-1">
-      <p class="phase-hint">Stampa le pagine dispari: è il <b>fronte</b> dei fogli.</p>
-      <a id="dl-1" class="dl-btn" href="#" download>
-        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
-        <span class="dl-text"><span class="dl-label">Scarica il PDF da stampare</span><span id="dl-1-name" class="dl-file"></span></span>
+    <nav id="stepper" class="stepper" aria-label="Passi">
+      <button type="button" class="step-tab" data-step-tab="1"><span class="step-num">1</span><span>Primo giro</span></button>
+      <span class="step-line" aria-hidden="true"></span>
+      <button type="button" class="step-tab" data-step-tab="2"><span class="step-num">2</span><span>Secondo giro</span></button>
+    </nav>
+
+    <!-- Passo 1 -->
+    <div data-step="1" class="stack">
+      <h2 class="step-title">Stampa il fronte</h2>
+      <p class="muted step-text">Scarica il PDF ① e stampalo. Sono le pagine dispari: 1, 3, 5…</p>
+      <a id="download-1" class="btn btn-download" href="#" download>
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span class="btn-lines"><span>Scarica PDF ①</span><small id="download-1-name"></small></span>
       </a>
-      <button id="printed" type="button" class="next-btn">Ho stampato il primo giro →</button>
-    </section>
-
-    <section id="phase-2" class="phase" role="tabpanel" aria-labelledby="tab-2" hidden>
-    <section id="howto" class="howto" aria-labelledby="howto-title">
-      <div class="howto-head">
-        <h2 id="howto-title">Come rimettere i fogli</h2>
-        <span id="step-num" class="muted tabular">Passo 1 di 3</span>
+      <div class="nav-row">
+        <button id="to-step-2" type="button" class="btn btn-nav">Ho stampato il primo giro <span aria-hidden="true">→</span></button>
       </div>
+      <p id="single-note" class="note" hidden>Il documento ha una pagina sola: non serve il retro.</p>
+    </div>
 
-      <div id="stage" class="stage" role="img" aria-labelledby="caption">
-        <div class="printer" aria-hidden="true">
-          <span class="printer-label">STAMPANTE</span>
-          <span class="out-area">uscita fogli</span>
+    <!-- Passo 2 -->
+    <div data-step="2" class="stack" hidden>
+      <h2 class="step-title">Rimetti i fogli e stampa il retro</h2>
+
+      <figure class="howto">
+        <div class="stage" aria-hidden="true">
+          <div class="printer"><span class="printer-label">STAMPANTE</span><span class="out-slot">uscita</span></div>
+          <div class="tray"><span>vassoio</span></div>
+          <span class="you">TU</span>
+          <div id="card" class="card"><div id="flipper" class="flipper">
+            <div class="face face-front"><span class="face-top">▲ cima</span><span class="face-word">FRONTE</span><span class="face-sub">file ①</span></div>
+            <div class="face face-back"><span class="face-top">▲ cima</span><span class="face-word">RETRO</span><span id="back-sub" class="face-sub">ancora bianco</span></div>
+          </div></div>
+          <span id="done-badge" class="done-badge">✓ fronte e retro</span>
         </div>
-        <div class="tray" aria-hidden="true"><span>vassoio carta</span></div>
-        <span class="you" aria-hidden="true">TU</span>
-        <div id="card" class="card3d" aria-hidden="true"><div id="flipper" class="flipper">
-          <div class="face face-front">
-            <span class="face-top">▲ cima</span>
-            <span class="face-word">FRONTE</span>
-            <span class="face-sub">file ①</span>
-          </div>
-          <div class="face face-back">
-            <span class="face-top">▲ cima</span>
-            <span class="face-word">RETRO</span>
-            <span id="back-sub" class="face-sub">ancora bianco</span>
-          </div>
-        </div></div>
-        <span id="done" class="done-badge" aria-hidden="true">✓ fronte e retro</span>
-      </div>
+        <figcaption id="caption" class="caption" aria-live="polite"></figcaption>
+        <div class="anim-controls">
+          <button type="button" class="icon-btn" data-anim="prev" aria-label="Passaggio precedente">‹</button>
+          <span id="anim-count" class="muted tabular">1 / 3</span>
+          <button type="button" class="icon-btn" data-anim="next" aria-label="Passaggio successivo">›</button>
+          <button type="button" class="icon-btn" data-anim="toggle" id="anim-toggle" aria-label="Pausa">❚❚</button>
+        </div>
+      </figure>
 
-      <div class="dots" role="group" aria-label="Passaggi">
-        <button type="button" class="dot" data-phase="0" aria-label="Vai al passo 1"></button>
-        <button type="button" class="dot" data-phase="1" aria-label="Vai al passo 2"></button>
-        <button type="button" class="dot" data-phase="2" aria-label="Vai al passo 3"></button>
-      </div>
-      <p id="caption" class="caption" aria-live="polite"></p>
-
-      <div class="controls">
-        <button type="button" class="ctl" data-action="prev" aria-label="Passo precedente"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></svg></button>
-        <button type="button" class="ctl ctl-main" data-action="play" aria-label="Pausa">
-          <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-          <svg class="i-play" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>
-        </button>
-        <button type="button" class="ctl" data-action="restart" aria-label="Rivedi dall'inizio"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
-        <button type="button" class="ctl" data-action="next" aria-label="Passo successivo"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button>
-      </div>
-    </section>
-
-      <a id="dl-2" class="dl-btn" href="#" download>
-        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
-        <span class="dl-text"><span class="dl-label">Scarica il PDF da stampare</span><span id="dl-2-name" class="dl-file"></span></span>
+      <a id="download-2" class="btn btn-download" href="#" download>
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span class="btn-lines"><span>Scarica PDF ②</span><small id="download-2-name"></small></span>
       </a>
-    </section>
+      <div class="nav-row">
+        <button type="button" class="btn btn-ghost" data-step-go="1"><span aria-hidden="true">←</span> Torna al primo giro</button>
+      </div>
+    </div>
 
-    <button type="button" class="link-btn muted-link" data-action="reset">Carica un altro PDF</button>
-  </div>
+    <button type="button" class="link" data-go="upload">Carica un altro PDF</button>
+  </section>
 
   <footer class="foot muted">I file vengono cancellati dopo <span id="ttl">15</span> minuti. Niente resta salvato.</footer>
 </main>

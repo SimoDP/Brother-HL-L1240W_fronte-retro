@@ -25,7 +25,20 @@ def client(monkeypatch, tmp_path):
 
 def test_health_and_page(client):
     assert client.get("/health").json() == {"status": "ok"}
-    assert "FronteRetro" in client.get("/").text
+    page = client.get("/")
+    assert "FronteRetro" in page.text
+    assert page.headers["cache-control"] == "no-cache"
+    assert "{{v}}" not in page.text
+
+
+def test_assets_are_versioned(client):
+    import re
+    page = client.get("/").text
+    for url in re.findall(r'(?:href|src)="(/static/[^"]+)"', page):
+        assert "?v=" in url
+        res = client.get(url)
+        assert res.status_code == 200
+        assert "immutable" in res.headers["cache-control"]
 
 
 def test_split_and_download(client):
