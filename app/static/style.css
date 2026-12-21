@@ -79,7 +79,9 @@ input[type="password"] { flex: 1 1 200px; min-height: 48px; padding: 0 14px; bor
 .drop:focus-within { outline: 3px solid var(--green); outline-offset: 4px; }
 .drop-title { font: 400 28px/1.2 var(--serif); }
 .bar { height: 12px; border-radius: 999px; overflow: hidden; background: var(--soft); }
-.bar-fill { height: 100%; width: 40%; border-radius: 999px; background: var(--green); animation: slide 1.1s ease-in-out infinite alternate; }
+.bar-fill { height: 100%; width: 0; border-radius: 999px; background: var(--green); transition: width 200ms linear; }
+/* Senza percentuale (il server sta dividendo): barra che scorre */
+.bar.is-busy .bar-fill { width: 40%; transition: none; animation: slide 1.1s ease-in-out infinite alternate; }
 @keyframes slide { from { transform: translateX(-10%); } to { transform: translateX(160%); } }
 
 /* ---------- pulsanti: download (pieno, verde) e navigazione (contorno) ---------- */

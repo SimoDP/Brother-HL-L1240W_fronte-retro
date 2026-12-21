@@ -9,6 +9,9 @@ const state = {
   step2Unlocked: false, // diventa true con "Ho stampato il primo giro"
   error: "",
   workingName: "",
+  progress: null,       // 0–100 durante l'upload, null mentre il server divide
+  uploaded: 0,
+  total: 0,
 };
 
 let config = { reinsert_face: "down", reinsert_top: "printer", max_upload_mb: 100, file_ttl_min: 15 };
@@ -29,6 +32,13 @@ function render() {
 
   $("#error-text").textContent = state.error;
   $("#working-name").textContent = state.workingName;
+  const uploading = state.progress !== null;
+  $("#working-title").textContent = uploading ? `Caricamento ${state.progress}%` : "Divido le pagine…";
+  $("#working-detail").textContent = uploading ? `${mb(state.uploaded)} di ${mb(state.total)}` : "";
+  $("#bar").classList.toggle("is-busy", !uploading);
+  $("#bar-fill").style.width = uploading ? state.progress + "%" : "";
+  if (uploading) $("#bar").setAttribute("aria-valuenow", state.progress);
+  else $("#bar").removeAttribute("aria-valuenow");
 
   const job = state.job;
   if (state.screen === "result" && job) {
@@ -129,29 +139,44 @@ document.addEventListener("drop", (e) => {
 
 // ---------- caricamento ----------
 
+const mb = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0).replace(".", ",") + " MB";
+
+// XMLHttpRequest al posto di fetch: è l'unico modo per sapere quanto del file è già salito.
+function send(file) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/split");
+    xhr.responseType = "json";
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const progress = Math.min(100, Math.round((e.loaded / e.total) * 100));
+      // A upload finito il server sta ancora dividendo: la barra passa a "Divido le pagine…"
+      setState(progress >= 100 ? { progress: null } : { progress, uploaded: e.loaded, total: e.total });
+    };
+    xhr.upload.onload = () => setState({ progress: null });
+    xhr.onload = () => resolve({ status: xhr.status, data: xhr.response || {} });
+    xhr.onerror = () => reject(new Error("rete"));
+    const body = new FormData();
+    body.append("file", file);
+    xhr.send(body);
+  });
+}
+
 async function upload(file) {
   if (file.size > config.max_upload_mb * 1024 * 1024) {
     return setState({ screen: "error", error: `Il file è troppo grande: il limite è ${config.max_upload_mb} MB.` });
   }
-  setState({ screen: "working", workingName: file.name });
-  const started = performance.now();
-  const body = new FormData();
-  body.append("file", file);
+  setState({ screen: "working", workingName: file.name, progress: 0, uploaded: 0, total: file.size });
 
-  let res, data;
+  let res;
   try {
-    res = await fetch("/api/split", { method: "POST", body, credentials: "same-origin" });
-    data = await res.json();
+    res = await send(file);
   } catch {
     return setState({ screen: "error", error: "Non riesco a raggiungere il server. Controlla la connessione e riprova." });
   }
   if (res.status === 401) return setState({ screen: "login" });
-  if (!res.ok) return setState({ screen: "error", error: data.detail || "Qualcosa è andato storto, riprova." });
-
-  // Lascia vedere la barra almeno un attimo, così il cambio non sfarfalla.
-  const wait = 500 - (performance.now() - started);
-  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  setState({ screen: "result", job: data, step: 1, step2Unlocked: false });
+  if (res.status !== 200) return setState({ screen: "error", error: res.data.detail || "Qualcosa è andato storto, riprova." });
+  setState({ screen: "result", job: res.data, step: 1, step2Unlocked: false });
 }
 
 // ---------- animazione ----------

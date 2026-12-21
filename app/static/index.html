@@ -46,8 +46,9 @@
 
   <!-- Schermata: elaborazione -->
   <section data-screen="working" class="panel stack" hidden aria-live="polite">
-    <span class="panel-title">Sto preparando i due file…</span>
-    <div class="bar" role="progressbar" aria-label="Preparazione dei file"><div class="bar-fill"></div></div>
+    <span id="working-title" class="panel-title">Caricamento…</span>
+    <div id="bar" class="bar" role="progressbar" aria-label="Avanzamento" aria-valuemin="0" aria-valuemax="100"><div id="bar-fill" class="bar-fill"></div></div>
+    <span id="working-detail" class="tabular"></span>
     <span id="working-name" class="muted"></span>
   </section>
 
